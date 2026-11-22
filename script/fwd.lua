@@ -140,14 +140,14 @@ local function handle(mail, from, netc, event, param)
 		if event == socket.LINK then
 	elseif event == socket.ON_LINE then
 		step = 0
-		print('SMTP连接', '已建立', '等待服务器欢迎语')
+		print('SMTP', '连接已建立', '等待服务器欢迎语')
 	elseif event == socket.EVENT then
 		-- 定义线性流程：{预期响应, 发送指令, 指令描述}
 		local flow = {
 			{'220', 'EHLO localhost'},
 			{'250', 'AUTH LOGIN'},
 			{'334', function() return b64e(from.user) end, '邮箱账户'},
-			{'334', function() return b64e(from.pass) end, '邮箱密码'},
+			{'334', function() return b64e(from.pass) end, '账户密码'},
 			{'235', 'MAIL FROM:<' .. from.user .. '>'},
 			{'250', 'RCPT TO:<' .. mail.to .. '>'},
 			{'250', 'DATA'},
@@ -159,20 +159,20 @@ local function handle(mail, from, netc, event, param)
 		local resp = rxbuf:toStr(0, rxbuf:used())
 		local curr = flow[step + 1]
 		-- print('SMTP收到', resp)
-		print('SMTP收到', resp:gsub('[\r\n]', ' '))
+		print('SMTP', '收到', resp:gsub('[\r\n]', ' '))
 		if curr and resp:find(curr[1]) then
 			local cmd = type(curr[2]) == 'function' and curr[2]() or curr[2]
-			print('SMTP发送', curr[3] or cmd)
+			print('SMTP', '发送', curr[3] or cmd)
 			socket.tx(netc, cmd .. '\r\n')
 			step = step + 1
 			-- 如果已经走到最后一步，结束流程
 			if step == #flow then
-				print('SMTP流程', '完成')
+				print('SMTP', '流程完成')
 				sys.publish('sock_dis', true)
 			end
 		else
 			-- 拦截非法响应，快速失败
-			print('SMTP流程', '中断')
+			print('SMTP', '流程中断')
 			sys.publish('sock_dis')
 		end
 		socket.wait(netc)
@@ -245,8 +245,8 @@ local run = {
 			socket.close(netc)
 			socket.release(netc)
 
-			print('SMTP连接', '断开')
-			print('邮件发送', not sent and '失败' or '成功')
+			print('SMTP', '连接断开')
+			print('SMTP', '发送邮件', not sent and '失败' or '成功')
 			sys.publish(fwd_id)
 		end)
 	end
@@ -355,7 +355,7 @@ sys.taskInit(function()
 			local fwd_id = 'fwd_id_' .. seq
 			run[job.msgtyp](job, fwd_id)
 			sys.waitUntil(fwd_id, 1000 * 60 * 10)
-			print('队列', fwd_id, '结束，剩余', #jobs, '\n\n')
+			print('任务', fwd_id, '结束，队列剩余', #jobs, '\n\n')
 			sys.wait(200)
 			seq = seq + 1
 		end
