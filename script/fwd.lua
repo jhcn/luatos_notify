@@ -336,18 +336,18 @@ sys.taskInit(function()
 	sys.waitUntil('IP_READY')
 	local seq = 1
 	while true do
-		if not jobs[1] then
+		if not next(jobs) then
 			sys.waitUntil('job_enq')
 		else
-			collectgarbage('collect')
-			local fid = 'fwd_id_' .. seq
+			local fid = table.concat({'fwd', 'id', seq}, '_')
 			local job = table.remove(jobs, 1)
 			print(json.encode(job))
 			run[job.msgtyp](job, fid)
 			sys.waitUntil(fid, 1000 * 60 * 10)
+			sys.wait(100)
 			seq = seq + 1
 			print(fid, '结束', '剩余', #jobs, '\n\n')
-			sys.wait(100)
+			collectgarbage('collect')
 		end
 	end
 end)

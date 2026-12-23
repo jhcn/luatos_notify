@@ -1,4 +1,4 @@
-PROJECT = 'Fwd_pico'							-- 项目名，不能有空格
+PROJECT = '780_Fwd'								-- 项目名，不能有空格
 VERSION = '0.06.6'								-- 版本号，不能有空格
 
 -- 全局变量，系统库
@@ -92,7 +92,7 @@ end
 
 -- 手机号码校验
 local function is_mobile(num)
-	return (#num == 11 and num:match('^1[3-9]'))
+	return #num == 11 and num:match('^1[3-9]')
 end
 
 do
@@ -111,32 +111,35 @@ end
 
 -- 首次联网后的操作
 sys.taskInit(function()
-	local _, _, adapter = sys.waitUntil('IP_READY')
+
+	-- 等待联网
+	sys.waitUntil('IP_READY')
 
 	-- 设置DNS
 	do
 		local dns = config.system.network.dns or {}
 		for i, ns in ipairs(dns) do
-			socket.setDNS(adapter, i, ns)
-			print('网卡', adapter, 'DNS', i, ns)
+			socket.setDNS(nil, i, ns)
+			print('DNS', i, ns)
 		end
 	end
 
 	-- 随机种子
 	do
-		local seed = mcu.ticks() or os.clock()
+		local seed = mcu.ticks() or os.clock() or 0
 		math.randomseed(seed)
 		print('随机种子', seed)
 	end
 
-	-- 对时功能(如开启)，基站优先，失败则改用 SNTP
-	-- print('测试', os.date('%Y'), type(os.date('%Y')), tonumber(os.date('%Y')) or 0)
+	-- 对时功能
+	-- 如开启，基站优先，失败则改用SNTP
 	do
 		local cfg = config.system.sync.time or {}
 		local srv = cfg.sntp or {}
 		local gap = 1000 * 5
 		local function func()
-			if cfg.enabled ~= 1 or #srv < 1 or (tonumber(os.date('%Y')) or 0) > 2025 then return end
+			local year = tonumber(os.date('%Y')) or 0
+			if cfg.enabled ~= 1 or #srv < 1 or year > 2025 then return end
 			sys.timerStart(function()
 				gap = 1000 * 60 * 5
 				socket.sntp(srv)
@@ -201,7 +204,7 @@ do
 			sys.taskInit(function()
 				local succ = sys.waitUntil('IP_READY', 1000 * 10)
 				if rdy or succ then
-					return				
+					return
 				end
 				rst('开机/断网，超时未联网')
 			end)
@@ -252,20 +255,18 @@ do
 end
 
 do
+	-- 每次SIM卡RDY
+	sys.subscribe('SIM_IND', function(status, value)
+		if status ~= 'RDY' then return end
+		mobile.config(mobile.CONF_STATICCONFIG, 1)	-- 开启静态网络优化
+		mobile.config(mobile.CONF_QUALITYFIRST, 2)	-- 网络切换以信号质量优先
+	end)
+
 	-- 首次SIM卡RDY
 	sys.taskInit(function()
 		local _, status = sys.waitUntil('SIM_IND')
-		if status == 'RDY' then
-			sys.publish('IP_LOSE')
-		end
-	end)
-
-	-- 每次SIM卡RDY
-	sys.subscribe('SIM_IND', function(status, value)
-		if status == 'RDY' then
-			mobile.config(mobile.CONF_STATICCONFIG, 1)	-- 开启静态网络优化
-			mobile.config(mobile.CONF_QUALITYFIRST, 2)	-- 网络切换以信号质量优先
-		end
+		if status ~= 'RDY' then return end
+		sys.publish('IP_LOSE')
 	end)
 end
 
@@ -309,6 +310,11 @@ do
 end
 
 do
+	-- 短信发送结果
+	sys.subscribe('SMS_SENT', function(result)
+		print('发送短信', (result and '成功' or '失败'))
+	end)
+
 	-- 收到短信
 	sys.subscribe('SMS_INC', function(num, txt)
 		fwd.add({
@@ -317,11 +323,6 @@ do
 			from	= num,
 			me		= sim.number
 		})
-	end)
-
-	-- 短信发送结果
-	sys.subscribe('SMS_SENT', function(result)
-		print('发送短信', (result and '成功' or '失败'))
 	end)
 end
 
@@ -338,8 +339,8 @@ do
 		['HANGUP_CALL_DONE'] = '挂断电话，已执行'
 	}
 
-	-- 被叫状态, 振铃次数
-	local incall, cnt = false, 0
+	-- 被叫状态, 振铃次数，最新通话号码
+	local incall, cnt, num = false, 0, nil
 
 	-- v为1时，振铃，cnt + 1 incall = true
 	-- v为0时，挂断，cnt = 0 incall = false
@@ -363,11 +364,12 @@ do
 				})
 			end
 
-			-- 挂断或更新振铃次数
+			-- 刷新振铃次数
+			upd(1)
+
+			-- 挂断
 			if cnt > 2 then
 				cc.hangUp(sim.id)
-			else
-				upd(1)
 			end
 		end
 		print('语音通话/VoLTE', e[status] or '', status, cc.lastNum(), incall, cnt)
@@ -391,13 +393,6 @@ do
 	end
 end
 
--- RRC状态
-sys.subscribe('CSCON', function(state)
-	-- print('CSCON', state)
-	if state ~= 1 then return end
-	mobile.config(mobile.CONF_MAX_TX_POWER, 23)
-end)
-
-print('项目详情', PROJECT, VERSION, 'github.com/jhcn/780_Fwd')
+print('脚本详情', PROJECT, VERSION, 'https://github.com/jhcn/780_Fwd')
 
 sys.run()
