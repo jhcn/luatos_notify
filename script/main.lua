@@ -1,5 +1,5 @@
 PROJECT = '780_Fwd'								-- 项目名，不能有空格
-VERSION = '0.06.6'								-- 版本号，不能有空格
+VERSION = '0.06.7'								-- 版本号，不能有空格
 
 -- 全局变量，系统库
 _G.sys	   = require 'sys'
@@ -103,7 +103,7 @@ do
 		print('对时开关', c)
 	end
 
-	-- NITZ(基站)，NTP 任一方式对时成功均会发布NTP_UPDATE
+	-- NITZ(基站)，NTP 对时成功均触发
 	sys.subscribe('NTP_UPDATE', function()
 		print('对时成功', os.time(), os.date())
 	end)
@@ -114,15 +114,6 @@ sys.taskInit(function()
 
 	-- 等待联网
 	sys.waitUntil('IP_READY')
-
-	-- 设置DNS
-	do
-		local dns = config.system.network.dns or {}
-		for i, ns in ipairs(dns) do
-			socket.setDNS(nil, i, ns)
-			print('DNS', i, ns)
-		end
-	end
 
 	-- 随机种子
 	do
@@ -188,67 +179,60 @@ do
 	end
 
 	do
-		-- 状态
-		local rdy = false
+		-- DNS列表
+		local dns = config.system.network.dns or {}
 
 		-- 每次IP_READY
 		sys.subscribe('IP_READY', function(ip, adapter)
-			rdy = true
 			print('已联网', adapter, socket.localIP())
+			for i, ns in ipairs(dns) do
+				socket.setDNS(adapter, i, ns)
+				print('网卡', adapter, 'DNS', i, ns)
+			end
 		end)
 
-		-- IP_READY检测，超时则mobile.reset()，使系统重发SIM_IND
+		-- IP_READY检测
 		-- 场景 1 开机未联网 2 断网未恢复联网
 		sys.subscribe('IP_LOSE', function()
-			rdy = false
 			sys.taskInit(function()
 				local succ = sys.waitUntil('IP_READY', 1000 * 10)
-				if rdy or succ then
-					return
+				if not succ then
+					rst('开机/断网，超时未联网')
 				end
-				rst('开机/断网，超时未联网')
 			end)
 		end)
 	end
 
+	-- 每次SMS_READY
+	sys.subscribe('SMS_READY', function()
+		print('短信功能', '就绪')
+	end)
+
+	-- SMS_READY检测
 	do
-		-- 状态
-		local rdy = false
+		-- 开关关闭，不检测
+		-- 命中例外，不检测
+		local chk = config.system.check.ready.sms == 1
+		local skp = { '780epv', '718pv' }
+		local bsp = rtos.bsp():lower()
 
-		-- 每次SMS_READY
-		sys.subscribe('SMS_READY', function()
-			rdy = true
-			print('短信功能', '就绪')
-		end)
-
-		-- SMS_READY检测，超时则mobile.reset()，使系统重发SIM_IND
-		-- 不支持SMS_READY的底层，将造成周期性mobile.reset()。不确定时，保持功能关闭
-		do
-			-- 开关关闭，不检测
-			-- 命中例外，不检测
-			local chk = config.system.check.ready.sms == 1
-			local skp = { '780epv', '718pv' }
-			local bsp = rtos.bsp():lower()
-
-			for _, v in ipairs(skp) do
-				if (bsp:endsWith(v)) then
-					chk = false
-				end
-			end
-
-			if chk then
-				sys.subscribe('IP_LOSE', function()
-					rdy = false
-					sys.taskInit(function()
-						local succ = sys.waitUntil('SMS_READY', 1000 * 20)
-						if rdy or succ then
-							return
-						end
-						rst('短信功能超时未就绪')
-					end)
-				end)
+		for _, v in ipairs(skp) do
+			if (bsp:endsWith(v)) then
+				chk = false
 			end
 		end
+
+		if chk then
+			sys.subscribe('IP_LOSE', function()
+				sys.taskInit(function()
+					local succ = sys.waitUntil('SMS_READY', 1000 * 20)
+					if not succ then
+						rst('短信功能超时未就绪')
+					end
+				end)
+			end)
+		end
+		-- 不支持SMS_READY的底层，将造成周期性mobile.reset()。不确定时，保持功能关闭
 		-- https://gitee.com/openLuat/LuatOS/releases/tag/v1118.ec618.release
 		-- https://gitee.com/openLuat/LuatOS/releases/tag/v2020.ec7xx.release
 	end
@@ -376,17 +360,16 @@ do
 	end)
 end
 
--- 重启模块
-sys.subscribe('sys_reboot', function()
-	if fwd.pend() > 0 then
-		sys.timerStart(sys.publish, 3000, 'sys_reboot')
-	else
-		pm.reboot()
-	end
-end)
-
--- 定时重启，小时
+-- 定时重启，以小时为单位
 do
+	sys.subscribe('sys_reboot', function()
+		if fwd.pend() > 0 then
+			sys.timerStart(sys.publish, 3000, 'sys_reboot')
+		else
+			pm.reboot()
+		end
+	end)
+
 	local t = config.system.auto.reboot or 0
 	if t > 0 then
 		sys.timerStart(sys.publish, 1000 * 60 * 60 * t, 'sys_reboot')
