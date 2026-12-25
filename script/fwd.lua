@@ -6,7 +6,7 @@ local sets = {}
 
 -- HTTP User-Agent
 local user_agent = string.format('Mozilla/5.0 (%s)', table.concat({
-	'compatible', rtos.version(), hmeta.model(), hmeta.hwver(), rtos.bsp()
+	'compatible', tostring(rtos.version()), tostring(hmeta.model()), tostring(hmeta.hwver()), tostring(rtos.bsp())
 }, '; '))
 
 -- 将字符串进行base64编码
@@ -215,12 +215,14 @@ local run = {
 				smtp_talk(flow, netc, event, param)
 			end)
 
+			-- 默认也是关
 			socket.debug(netc, false)
-			socket.config(netc, nil, nil, account.ssl == 1)
-			sys.wait(100)
+			socket.config(netc, nil, false, account.ssl == 1)
 
 			local sent = false
 			local succ = socket.connect(netc, account.host, account.port, ipv6_roll())
+			sys.wait(100)
+
 			if succ then
 				local _, ok = sys.waitUntil('sock_dis', 1000 * options.timeout)
 				sent = ok
@@ -235,8 +237,7 @@ local run = {
 			socket.close(netc)
 			socket.release(netc)
 
-			print('SMTP', '发送邮件', not sent and '失败' or '成功')
-			print('SMTP', '连接断开')
+			print('SMTP', '连接断开', '发送邮件', (not sent and '失败' or '成功'))
 
 			sys.publish(fid)
 		end)
@@ -253,26 +254,25 @@ local fwd = {
 	init = {
 		-- 构建HTTP通知清单
 		http = function(cfg)
-			local actives = {}
-			local configs = {}
+			local acts, cfgs = {}, {}
 			for chl, set in pairs(cfg.service) do
 				if set.enabled == 1 then
-					actives[#actives + 1] = chl
-					configs[chl] = set
+					acts[#acts + 1] = chl
+					cfgs[chl] = set
 				end
 			end
 
 			-- 赋值
 			local opts = cfg.options or {}
 			sets['http'] = {
-				actives = actives,
-				configs = configs,
+				actives = acts,
+				configs = cfgs,
 				options = {
 					retries = tonumber(opts.retries) or 10,
 					timeout = math.max(20, tonumber(opts.timeout) or 20)
 				}
 			}
-			return actives
+			return acts
 		end,
 
 		-- 初始化SMTP
@@ -346,7 +346,7 @@ sys.taskInit(function()
 			sys.waitUntil(fid, 1000 * 60 * 10)
 			sys.wait(100)
 			seq = seq + 1
-			print(fid, '结束', '剩余', #jobs, '\n\n')
+			print(fid, '结束', #jobs, '个待处理', '\n\n')
 			collectgarbage('collect')
 		end
 	end
@@ -354,12 +354,7 @@ end)
 
 return fwd
 
---[[说明及接口文档
-
-飞书 安全设置仅支持 "自定义关键词"。关键词为你的手机号及nil(两者，非二选一)，此为可选设置
-钉钉 安全设置仅支持 "自定义关键词"。关键词为你的手机号及nil(两者，非二选一)
-
-依赖时间的操作需谨慎，模组无法可靠提供正确值，可能造成服务不可用
+--[[接口文档
 
 https://developer.work.weixin.qq.com/document/path/91770                                  微信
 https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot#5a997364                飞书
@@ -372,24 +367,5 @@ https://workers.999909.xyz/bark/
 https://workers.999909.xyz/telegram/
 https://workers.999909.xyz/discord/
 https://workers.999909.xyz/iot/api/obj/
-
-table中不符合规范的键名需要使用['键名']，反之省略
-可以始终以['键名']格式书写，以应对不确定的情况
-
-
-在lua中连续序列的table判空有多种方案，方案1性能占优
-
-local t = {}
-if not t[1] then
-	print('空table，方案1')
-end
-
-if not next(t) then
-	print('空table，方案2')
-end
-
-if #t < 1 then
-	print('空table，方案3')
-end
 
 --]]

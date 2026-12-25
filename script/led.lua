@@ -35,9 +35,8 @@ local led = {
 	end
 }
 
--- LED名称，最终状态(1亮，0灭)，循环次数
-sys.subscribe('IP_READY', function() sw('network', 1)  end) -- 联网，LED开/关
-sys.subscribe('IP_LOSE',  function() sw('network', 0)  end) -- 断网，LED开/关
-sys.subscribe('job_enq',  function() sw('event', 0, 4) end) -- 事件，LED闪烁
+sys.subscribe('IP_READY', function() sw('network', 1)  end) -- 联网，亮
+sys.subscribe('IP_LOSE',  function() sw('network', 0)  end) -- 断网，灭
+sys.subscribe('job_enq',  function() sw('event', 0, 4) end) -- 事件，闪
 
 return led
