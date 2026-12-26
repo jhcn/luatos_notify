@@ -10,7 +10,7 @@ do
 	-- 状态对应中文释义
 	local e = {
 		['RDY']        = '就绪',
-		['NORDY']      = '未检测到SIM卡',
+		['NORDY']      = '无卡',
 		['SIM_PIN']    = '需PIN',
 		['GET_NUMBER'] = '正读取号码'
 	}

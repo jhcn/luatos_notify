@@ -332,25 +332,36 @@ local fwd = {
 }
 
 -- 队列处理
-sys.taskInit(function()
-	sys.waitUntil('IP_READY')
-	local seq = 1
-	while true do
-		if not next(jobs) then
-			sys.waitUntil('job_enq')
-		else
-			local fid = table.concat({'fwd', 'id', seq}, '_')
-			local job = table.remove(jobs, 1)
-			print(json.encode(job))
-			run[job.msgtyp](job, fid)
-			sys.waitUntil(fid, 1000 * 60 * 10)
-			sys.wait(100)
-			seq = seq + 1
-			print(fid, '结束', #jobs, '个待处理', '\n\n')
-			collectgarbage('collect')
+do
+	local rdy = false
+	sys.taskInit(function()
+		sys.waitUntil('IP_READY')
+		local seq = 1
+		while true do
+			if not next(jobs) then
+				sys.waitUntil('job_enq')
+			else
+				if not rdy then
+					sys.wait(1000 * 10)
+				else
+					local fid = table.concat({'fwd', 'id', seq}, '_')
+					local job = table.remove(jobs, 1)
+					print(json.encode(job))
+					run[job.msgtyp](job, fid)
+					sys.waitUntil(fid, 1000 * 60 * 10)
+					sys.wait(100)
+					if seq % 2 == 0 then
+						collectgarbage('collect')
+					end
+					seq = seq + 1
+					print(fid, '结束', #jobs, '个待处理', '\n\n')
+				end
+			end
 		end
-	end
-end)
+	end)
+	sys.subscribe('IP_READY', function() rdy = true  end)
+	sys.subscribe('IP_LOSE',  function() rdy = false end)
+end
 
 return fwd
 

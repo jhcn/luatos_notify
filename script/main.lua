@@ -6,7 +6,7 @@ _G.sys	   = require 'sys'
 _G.sysplus = require 'sysplus'
 
 do
-	-- 统一新老版本print行为
+	-- 统一新老固件print行为
 	-- https://gitee.com/openluat/LuatOS/commit/2635e00facb753e5513318f776c9e1a3f1514bc3
 	local raw = print
 	print = function(...)
