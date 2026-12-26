@@ -5,15 +5,32 @@ VERSION = '0.06.7'								-- 版本号，不能有空格
 _G.sys	   = require 'sys'
 _G.sysplus = require 'sysplus'
 
--- 关闭异常日志上报
-if errDump then
-	errDump.config(false)
+do
+	-- 统一新老版本print行为
+	-- https://gitee.com/openluat/LuatOS/commit/2635e00facb753e5513318f776c9e1a3f1514bc3
+	local raw = print
+	print = function(...)
+		local n = select('#', ...)
+		if n < 1 then
+			return raw()
+		end
+		local t = {}
+		for i = 1, n do
+			t[i] = tostring(select(i, ...))
+		end
+		return raw(table.concat(t, ' '))
+	end
 end
 
 -- 看门狗
 if wdt then
 	wdt.init(9000)
 	sys.timerLoopStart(wdt.feed, 3000)
+end
+
+-- 关闭异常日志上报
+if errDump then
+	errDump.config(false)
 end
 
 -- 局部变量，用户库
